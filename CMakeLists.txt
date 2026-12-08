@@ -9,5 +9,26 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# Kildefilerne er UTF-8 (danske bogstaver i statuslinjen)
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+# Hent raylib 5.5 automatisk
+include(FetchContent)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    raylib
+    GIT_REPOSITORY https://github.com/raysan5/raylib.git
+    GIT_TAG 5.5
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(raylib)
+
+# Selve spillet
+add_executable(chess main.cpp board.cpp engine.cpp)
+target_link_libraries(chess raylib)
+
 # Perft-test af trækgeneratoren (kræver ikke raylib)
 add_executable(perft perft.cpp board.cpp)
