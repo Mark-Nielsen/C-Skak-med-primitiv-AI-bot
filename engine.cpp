@@ -4,6 +4,34 @@
 #include <cstdlib>
 #include <vector>
 
+// Grund værdi for alle brikker.
+// NONE = 0, PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6 (kan ikke tages.)
+const int PIECE_VALUE[7] = { 0, 100, 300, 310, 500, 800, 0 };
+
+// Bonus for central position for en hest.
+// Hvid hest: første række = rank 1 = hvids baglinje
+const int KNIGHT_PST_WHITE[64] = {
+    -50,-40,-30,-30,-30,-30,-40,-50,
+    -40,-20,  0,  5,  5,  0,-20,-40,
+    -30,  5, 10, 15, 15, 10,  5,-30,
+    -30,  0, 15, 20, 20, 15,  0,-30,
+    -30,  5, 15, 20, 20, 15,  5,-30,
+    -30,  0, 10, 15, 15, 10,  0,-30,
+    -40,-20,  0,  0,  0,  0,-20,-40,
+    -50,-40,-30,-30,-30,-30,-40,-50,
+};
+
+// Sort: samme rækker, omvendt rækkefølge
+const int KNIGHT_PST_BLACK[64] = {
+    -50,-40,-30,-30,-30,-30,-40,-50,
+    -40,-20,  0,  0,  0,  0,-20,-40,
+    -30,  0, 10, 15, 15, 10,  0,-30,
+    -30,  5, 15, 20, 20, 15,  5,-30,
+    -30,  0, 15, 20, 20, 15,  0,-30,
+    -30,  5, 10, 15, 15, 10,  5,-30,
+    -40,-20,  0,  5,  5,  0,-20,-40,
+    -50,-40,-30,-30,-30,-30,-40,-50,
+};
 
 //- er fordel til sort, + er fordel til hvid
 int evaluate(const Board& board) {
@@ -14,37 +42,40 @@ int evaluate(const Board& board) {
         if (p.type == NONE) {
             continue;
         } 
-        // Regner værdi af alle sorts brikker.
-        if (p.type == PAWN && p.color == BLACK) {
-            eval -= 100;
-        } else if (p.type == KNIGHT && p.color == BLACK) {
-            eval -= 300;
-        } else if (p.type == BISHOP && p.color == BLACK) {
-            eval -= 310;
-        } else if (p.type == ROOK && p.color == BLACK) {
-            eval -= 500;
-        } else if (p.type == QUEEN && p.color == BLACK) {
-            eval -= 800;
-        }
 
-        // Regner værdi af alle hvids brikker.
-        if (p.type == PAWN && p.color == WHITE) {
-            eval += 100;
-        } else if (p.type == KNIGHT && p.color == WHITE) {
-            eval += 300;
-        } else if (p.type == BISHOP && p.color == WHITE) {
-            eval += 310;
-        } else if (p.type == ROOK && p.color == WHITE) {
-            eval += 500;
-        } else if (p.type == QUEEN && p.color == WHITE) {
-            eval += 800;
+        // Heste logik. Jo mere central den er jo bedre:
+        // Set fra hvids side, a1 = indeks 0 (samme som dit board: sq = rank*8 + file)
+        if (p.type == KNIGHT) {
+            if (p.color == WHITE) {
+                eval += KNIGHT_PST_WHITE[sq];
+            } else {
+                eval -= KNIGHT_PST_BLACK[sq];
+            }
+        }   
+        
+        // Tjekker om midten er optaget og øger position vurdering lidt til den side som kontrollere midten.
+        // Midten vurderes som mere værdifuld uanset brik der er placeret der. 
+        // Tilføjer ikke mere for heste, da de allerede har egen bonus
+        if (sq == 27 || sq == 28 || sq == 35 || sq == 36) {
+            if (p.type != KNIGHT) {
+                if (p.color == WHITE) {
+                    eval += 10;
+                } else {
+                    eval -= 10;
+                }
+            }
         }
+        // Regner værdi af alle sorts brikker.
+        
+        int sign = (p.color == WHITE) ? 1 : -1;
+        // P.type giver bare en enum, så altså et tal af brikken som passer med positon i PIECE_VALUE.
+        eval += sign * PIECE_VALUE[p.type];
     }
     return eval;
 }
 
 Move bestMove(Board& board) {
-    const int depth = 4;
+    const int depth = 5;
     std::vector<Move> moves = board.legalMoves();
     bool white = board.sideToMove() == WHITE;
 
