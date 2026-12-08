@@ -3,6 +3,9 @@
 #include "engine.h"
 #include <cstdlib>
 #include <vector>
+#include <thread>
+#include <mutex>
+#include <atomic>
 
 // Grund værdi for alle brikker.
 // NONE = 0, PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6 (kan ikke tages.)
@@ -74,30 +77,57 @@ int evaluate(const Board& board) {
     return eval;
 }
 
+// Trækkene i roden fordeles på flere tråde. Hver tråd har sin egen kopi af brættet
+// og henter næste træk fra en fælles tæller. Bedste score deles, så alpha-beta
+// stadig kan beskære med det de andre tråde allerede har fundet.
 Move bestMove(Board& board) {
-    const int depth = 5;
+    const int depth = 6;
+    const int NUM_THREADS = 8;
     std::vector<Move> moves = board.legalMoves();
     bool white = board.sideToMove() == WHITE;
 
     Move best_move = moves[0];
     int best_score = white ? -1000000 : 1000000;
+    std::mutex best_mutex;
+    std::atomic<int> shared_best(best_score);   // læses uden lås som alpha/beta
+    std::atomic<size_t> next_index(0);
 
-    for (const Move& move : moves) {
-        board.makeMove(move);
-        int score = cal_next_move(board, depth - 1);
-        board.undoMove();
+    auto worker = [&]() {
+        Board local = board;   // egen kopi, så trådene ikke rører hinandens bræt
+        while (true) {
+            size_t i = next_index++;
+            if (i >= moves.size()) break;
 
-        if ((white && score > best_score) || (!white && score < best_score)) {
-            best_score = score;
-            best_move = move;
+            // Alpha = det bedste hvid allerede er sikret, beta = det bedste sort allerede er sikret.
+            int alpha = white ? shared_best.load() : -1000000;
+            int beta  = white ? 1000000 : shared_best.load();
+
+            local.makeMove(moves[i]);
+            int score = cal_next_move(local, depth - 1, alpha, beta);
+            local.undoMove();
+
+            std::lock_guard<std::mutex> lock(best_mutex);
+            if ((white && score > best_score) || (!white && score < best_score)) {
+                best_score = score;
+                best_move = moves[i];
+                shared_best = score;
+            }
         }
-    }
+    };
+
+    std::vector<std::thread> threads;
+    for (int t = 0; t < NUM_THREADS; t++) threads.emplace_back(worker);
+    for (std::thread& t : threads) t.join();
+
     return best_move;
 }
 
 // recursive next move calculator. højeste score returneres. for hele dybten returnes. 
 // værdi bruges i bedst move, til at gemme bedste sti at gå ned af.
-int cal_next_move(Board& board, int depth) {
+// Alpha-beta: alpha er det bedste hvid allerede kan opnå et andet sted i træet,
+// beta er det bedste sort kan opnå. Når alpha >= beta vil den anden spiller aldrig
+// lade os nå hertil, så resten af trækkene kan springes over uden at ændre resultatet.
+int cal_next_move(Board& board, int depth, int alpha, int beta) {
     std::vector<Move> moves = board.legalMoves();
 
     // Ingen lovelige træk i positionen.
@@ -121,11 +151,18 @@ int cal_next_move(Board& board, int depth) {
     for (const Move& move : moves) {
         board.makeMove(move);
         // Tjekker bedste træk for modsatte side af den sidste der lavede træk på boarded.
-        int score = cal_next_move(board, depth - 1);
+        int score = cal_next_move(board, depth - 1, alpha, beta);
         board.undoMove();
 
-        if (white && score > best) best = score;
-        if (!white && score < best) best = score;
+        if (white) {
+            if (score > best) best = score;
+            if (best > alpha) alpha = best;
+        } else {
+            if (score < best) best = score;
+            if (best < beta) beta = best;
+        }
+        // Beskæring: modstanderen har allerede et bedre alternativ, så stop her.
+        if (alpha >= beta) break;
     }
     return best;
 }

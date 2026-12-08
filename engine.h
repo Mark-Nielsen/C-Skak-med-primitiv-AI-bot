@@ -10,4 +10,4 @@ int evaluate(const Board& board);
 // Trækket AI'en spiller. Kaldes kun når board.legalMoves() ikke er tom.
 Move bestMove(Board& board);
 
-int cal_next_move(Board& board, int depth);
+int cal_next_move(Board& board, int depth, int alpha, int beta);

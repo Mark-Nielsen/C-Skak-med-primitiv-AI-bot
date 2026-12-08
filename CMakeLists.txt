@@ -28,7 +28,8 @@ FetchContent_MakeAvailable(raylib)
 
 # Selve spillet
 add_executable(chess main.cpp board.cpp engine.cpp)
-target_link_libraries(chess raylib)
+find_package(Threads REQUIRED)
+target_link_libraries(chess raylib Threads::Threads)
 
 # Perft-test af trækgeneratoren (kræver ikke raylib)
 add_executable(perft perft.cpp board.cpp)
