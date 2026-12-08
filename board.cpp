@@ -447,3 +447,51 @@ void Board::applyMove(const Move& m) {
 
     side = opposite(side);
 }
+
+// ---------- Spillets resultat ----------
+
+// Hvor mange gange er den nuværende stilling set (inkl. nu)?
+// Stillinger sammenlignes på brikker, side, rokaderet og ep-felt.
+int Board::repetitionCount() const {
+    int count = 1;
+    for (const State& s : history) {
+        bool same = s.side == side &&
+                    s.castleWK == castleWK && s.castleWQ == castleWQ &&
+                    s.castleBK == castleBK && s.castleBQ == castleBQ &&
+                    s.epSquare == epSquare;
+        for (int sq = 0; sq < 64 && same; sq++) {
+            if (s.squares[sq].type != squares[sq].type) same = false;
+            else if (squares[sq].type != NONE && s.squares[sq].color != squares[sq].color) same = false;
+        }
+        if (same) count++;
+    }
+    return count;
+}
+
+// K mod K, K+L mod K eller K+S mod K
+bool Board::insufficientMaterial() const {
+    int others = 0;          // antal brikker ud over de to konger
+    bool onlyMinor = true;   // er de alle løbere eller springere?
+    for (int sq = 0; sq < 64; sq++) {
+        PieceType t = squares[sq].type;
+        if (t == NONE || t == KING) continue;
+        others++;
+        if (t != BISHOP && t != KNIGHT) onlyMinor = false;
+    }
+    if (others == 0) return true;
+    if (others == 1 && onlyMinor) return true;
+    return false;
+}
+
+GameResult Board::result() const {
+    // Først mat og pat
+    if (legalMoves().empty()) {
+        if (isInCheck(side)) return side == WHITE ? BLACK_WINS : WHITE_WINS;
+        return DRAW_STALEMATE;
+    }
+    // Derefter de tre remisregler
+    if (halfmoveClock >= 100) return DRAW_FIFTY_MOVES;
+    if (repetitionCount() >= 3) return DRAW_REPETITION;
+    if (insufficientMaterial()) return DRAW_MATERIAL;
+    return ONGOING;
+}
