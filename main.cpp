@@ -190,32 +190,186 @@ void handleClick(Game& g, int x, int y) {
 
 // ---------- Tegning ----------
 
-char pieceLetter(PieceType t) {
-    switch (t) {
-        case PAWN:   return 'P';
-        case KNIGHT: return 'N';
-        case BISHOP: return 'B';
-        case ROOK:   return 'R';
-        case QUEEN:  return 'Q';
-        case KING:   return 'K';
-        default:     return ' ';
-    }
-}
-
 // Tegner tekst centreret om (cx, cy)
 void drawCenteredText(const char* text, int cx, int cy, int size, RColor color) {
     int w = MeasureText(text, size);
     DrawText(text, cx - w / 2, cy - size / 2, size, color);
 }
 
-// Brikker tegnes som en cirkel med et bogstav
-void drawPiece(Piece p, int cx, int cy, int radius) {
-    RColor fill = (p.color == WHITE) ? COL_WHITE : COL_BLACK;
-    RColor text = (p.color == WHITE) ? COL_BLACK : COL_WHITE;
-    DrawCircle(cx, cy, (float)radius + 2, COL_GRAY);
-    DrawCircle(cx, cy, (float)radius, fill);
-    char letter[2] = { pieceLetter(p.type), 0 };
-    drawCenteredText(letter, cx, cy, radius, text);
+// ---------- Brikbilleder ----------
+
+// Hver brik er et 16x16 pixel-billede skrevet direkte i koden, så der ikke
+// skal bruges billedfiler. 'o' = fyld, '+' = detalje, '.' = gennemsigtig.
+// Omridset tegnes automatisk rundt om figuren (se makePieceTexture).
+const char* PAWN_ART[16] = {
+    "................",
+    "................",
+    "................",
+    ".......oo.......",
+    "......oooo......",
+    "......oooo......",
+    ".......oo.......",
+    "......oooo......",
+    ".......oo.......",
+    ".......oo.......",
+    "......oooo......",
+    ".....oooooo.....",
+    "....oooooooo....",
+    "....oooooooo....",
+    "................",
+    "................",
+};
+const char* KNIGHT_ART[16] = {
+    "................",
+    "................",
+    ".....o.o........",
+    "....ooooo.......",
+    "...ooooooo......",
+    "..o+ooooooo.....",
+    ".oooooooooo.....",
+    ".ooooooooooo....",
+    ".oo...ooooooo...",
+    "......ooooooo...",
+    ".....oooooooo...",
+    ".....oooooooo...",
+    "....ooooooooo...",
+    "..oooooooooooo..",
+    "................",
+    "................",
+};
+const char* BISHOP_ART[16] = {
+    "................",
+    ".......oo.......",
+    "......oooo......",
+    ".....oooo+o.....",
+    ".....ooo+oo.....",
+    ".....oo+ooo.....",
+    ".....oooooo.....",
+    "......oooo......",
+    ".....oooooo.....",
+    "......oooo......",
+    "......oooo......",
+    ".....oooooo.....",
+    "....oooooooo....",
+    "...oooooooooo...",
+    "................",
+    "................",
+};
+const char* ROOK_ART[16] = {
+    "................",
+    "................",
+    "...oo.oooo.oo...",
+    "...oooooooooo...",
+    "...oooooooooo...",
+    "....++++++++....",
+    "....oooooooo....",
+    "....oooooooo....",
+    "....oooooooo....",
+    "....oooooooo....",
+    "....oooooooo....",
+    "...oooooooooo...",
+    "..oooooooooooo..",
+    "..oooooooooooo..",
+    "................",
+    "................",
+};
+const char* QUEEN_ART[16] = {
+    "................",
+    "..o....oo....o..",
+    "..oo..oooo..oo..",
+    "..oooooooooooo..",
+    "...oooooooooo...",
+    "....oooooooo....",
+    ".....oooooo.....",
+    ".....oooooo.....",
+    "....++++++++....",
+    ".....oooooo.....",
+    ".....oooooo.....",
+    "....oooooooo....",
+    "...oooooooooo...",
+    "..oooooooooooo..",
+    "................",
+    "................",
+};
+const char* KING_ART[16] = {
+    "................",
+    ".......oo.......",
+    "......oooo......",
+    ".......oo.......",
+    "..ooo..oo..ooo..",
+    ".oooooooooooooo.",
+    ".oooooooooooooo.",
+    "..oooooooooooo..",
+    "...oooooooooo...",
+    "....oooooooo....",
+    "....++++++++....",
+    "....oooooooo....",
+    "...oooooooooo...",
+    "..oooooooooooo..",
+    "................",
+    "................",
+};
+
+// Teksturer til hver farve og briktype: pieceTextures[farve][type]
+Texture2D pieceTextures[2][7];
+
+// Er pixel (x, y) en del af figuren?
+bool isFilled(const char* art[16], int x, int y) {
+    if (x < 0 || x >= 16 || y < 0 || y >= 16) return false;
+    return art[y][x] != '.';
+}
+
+Texture2D makePieceTexture(const char* art[16], Color side) {
+    RColor fill    = (side == WHITE) ? RColor{ 245, 245, 240, 255 } : RColor{ 55, 55, 60, 255 };
+    RColor detail  = (side == WHITE) ? RColor{ 20, 20, 20, 255 }    : RColor{ 190, 190, 190, 255 };
+    RColor outline = { 15, 15, 15, 255 };
+
+    Image img = GenImageColor(16, 16, RColor{ 0, 0, 0, 0 });
+    for (int y = 0; y < 16; y++) {
+        for (int x = 0; x < 16; x++) {
+            char c = art[y][x];
+            if (c == 'o') {
+                ImageDrawPixel(&img, x, y, fill);
+            } else if (c == '+') {
+                ImageDrawPixel(&img, x, y, detail);
+            } else if (isFilled(art, x - 1, y) || isFilled(art, x + 1, y) ||
+                       isFilled(art, x, y - 1) || isFilled(art, x, y + 1)) {
+                // Tom pixel ved siden af figuren bliver til omrids
+                ImageDrawPixel(&img, x, y, outline);
+            }
+        }
+    }
+    Texture2D texture = LoadTextureFromImage(img);
+    UnloadImage(img);
+    SetTextureFilter(texture, TEXTURE_FILTER_POINT);  // skarpe pixels når de skaleres op
+    return texture;
+}
+
+// Skal kaldes efter InitWindow()
+void loadPieceTextures() {
+    for (int c = 0; c < 2; c++) {
+        Color side = (c == 0) ? WHITE : BLACK;
+        pieceTextures[c][PAWN]   = makePieceTexture(PAWN_ART, side);
+        pieceTextures[c][KNIGHT] = makePieceTexture(KNIGHT_ART, side);
+        pieceTextures[c][BISHOP] = makePieceTexture(BISHOP_ART, side);
+        pieceTextures[c][ROOK]   = makePieceTexture(ROOK_ART, side);
+        pieceTextures[c][QUEEN]  = makePieceTexture(QUEEN_ART, side);
+        pieceTextures[c][KING]   = makePieceTexture(KING_ART, side);
+    }
+}
+
+void unloadPieceTextures() {
+    for (int c = 0; c < 2; c++) {
+        for (int t = PAWN; t <= KING; t++) UnloadTexture(pieceTextures[c][t]);
+    }
+}
+
+// Tegner en brik centreret om (cx, cy) med bredde og højde size
+void drawPiece(Piece p, int cx, int cy, int size) {
+    Texture2D texture = pieceTextures[p.color][p.type];
+    Rectangle source = { 0, 0, 16, 16 };
+    Rectangle dest = { (float)(cx - size / 2), (float)(cy - size / 2), (float)size, (float)size };
+    DrawTexturePro(texture, source, dest, Vector2{ 0, 0 }, 0, RColor{ 255, 255, 255, 255 });
 }
 
 void drawBoard(const Game& g) {
@@ -262,7 +416,7 @@ void drawBoard(const Game& g) {
     // Brikkerne
     for (int sq = 0; sq < 64; sq++) {
         Piece p = g.board.at(sq);
-        if (p.type != NONE) drawPiece(p, squareX(sq) + SQ / 2, squareY(sq) + SQ / 2, 30);
+        if (p.type != NONE) drawPiece(p, squareX(sq) + SQ / 2, squareY(sq) + SQ / 2, 64);
     }
 
     // Prikker på den valgte briks målfelter
@@ -286,7 +440,7 @@ void drawPromotionBox(const Game& g) {
         Piece p;
         p.type = PROMO_PIECES[i];
         p.color = c;
-        drawPiece(p, bx + SQ / 4, by + SQ / 4, 15);
+        drawPiece(p, bx + SQ / 4, by + SQ / 4, 32);
     }
 }
 
@@ -364,6 +518,7 @@ int main(int argc, char** argv) {
     SetTraceLogLevel(LOG_WARNING);
     InitWindow(WINDOW_W, WINDOW_H, "Skak");
     SetTargetFPS(60);
+    loadPieceTextures();
 
     while (!WindowShouldClose()) {
         // --- Input ---
@@ -406,6 +561,7 @@ int main(int argc, char** argv) {
         if (isAITurn(g)) playAIMove(g);
     }
 
+    unloadPieceTextures();
     CloseWindow();
     return 0;
 }
