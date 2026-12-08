@@ -338,3 +338,112 @@ void Board::addCastlingMoves(std::vector<Move>& moves) const {
         }
     }
 }
+
+// ---------- Lovlige træk ----------
+
+std::vector<Move> Board::legalMoves() const {
+    std::vector<Move> legal;
+    State current = saveState();
+
+    // Én testkopi uden historik, så vi ikke kopierer hele history for hvert træk
+    Board test;
+    for (const Move& m : pseudoLegalMoves()) {
+        test.restoreState(current);
+        test.applyMove(m);
+        // Behold kun trækket hvis egen konge ikke står i skak bagefter
+        if (!test.isInCheck(side)) legal.push_back(m);
+    }
+    return legal;
+}
+
+// ---------- Lav og fortryd træk ----------
+
+State Board::saveState() const {
+    State s;
+    for (int sq = 0; sq < 64; sq++) s.squares[sq] = squares[sq];
+    s.side = side;
+    s.castleWK = castleWK;
+    s.castleWQ = castleWQ;
+    s.castleBK = castleBK;
+    s.castleBQ = castleBQ;
+    s.epSquare = epSquare;
+    s.halfmoveClock = halfmoveClock;
+    return s;
+}
+
+void Board::restoreState(const State& s) {
+    for (int sq = 0; sq < 64; sq++) squares[sq] = s.squares[sq];
+    side = s.side;
+    castleWK = s.castleWK;
+    castleWQ = s.castleWQ;
+    castleBK = s.castleBK;
+    castleBQ = s.castleBQ;
+    epSquare = s.epSquare;
+    halfmoveClock = s.halfmoveClock;
+}
+
+void Board::makeMove(const Move& m) {
+    history.push_back(saveState());
+    applyMove(m);
+}
+
+void Board::undoMove() {
+    if (history.empty()) return;
+    restoreState(history.back());
+    history.pop_back();
+}
+
+void Board::applyMove(const Move& m) {
+    Piece piece = squares[m.from];
+    Piece captured = squares[m.to];
+    bool isPawn = piece.type == PAWN;
+    bool isCapture = captured.type != NONE;
+
+    // En passant: bonden går skråt til et tomt felt. Den slåede bonde står
+    // på samme række som vores bonde startede, på målfeltets linje.
+    if (isPawn && fileOf(m.from) != fileOf(m.to) && captured.type == NONE) {
+        squares[makeSquare(fileOf(m.to), rankOf(m.from))] = Piece();
+        isCapture = true;
+    }
+
+    // Rokade: kongen flytter to felter, så tårnet flyttes med
+    if (piece.type == KING && (fileOf(m.to) - fileOf(m.from) == 2 || fileOf(m.from) - fileOf(m.to) == 2)) {
+        int rank = rankOf(m.from);
+        if (fileOf(m.to) == 6) {   // kort rokade: tårn h -> f
+            squares[makeSquare(5, rank)] = squares[makeSquare(7, rank)];
+            squares[makeSquare(7, rank)] = Piece();
+        } else {                   // lang rokade: tårn a -> d
+            squares[makeSquare(3, rank)] = squares[makeSquare(0, rank)];
+            squares[makeSquare(0, rank)] = Piece();
+        }
+    }
+
+    // Flyt brikken (og forvandl den hvis trækket er en forvandling)
+    squares[m.to] = piece;
+    squares[m.from] = Piece();
+    if (m.promotion != NONE) squares[m.to].type = m.promotion;
+
+    // Rokaderet mistes når kongen flytter ...
+    if (piece.type == KING) {
+        if (piece.color == WHITE) { castleWK = false; castleWQ = false; }
+        else                      { castleBK = false; castleBQ = false; }
+    }
+    // ... og når noget flytter fra eller til et tårns startfelt
+    // (dækker både at tårnet flytter, og at det bliver slået)
+    if (m.from == 0  || m.to == 0)  castleWQ = false;  // a1
+    if (m.from == 7  || m.to == 7)  castleWK = false;  // h1
+    if (m.from == 56 || m.to == 56) castleBQ = false;  // a8
+    if (m.from == 63 || m.to == 63) castleBK = false;  // h8
+
+    // En passant-felt: kun lige efter et dobbelt bondetræk
+    epSquare = -1;
+    if (isPawn && (m.to - m.from == 16 || m.from - m.to == 16)) {
+        epSquare = (m.from + m.to) / 2;
+    }
+
+    // 50-træksregel: nulstil ved slag eller bondetræk
+    if (isPawn || isCapture) halfmoveClock = 0;
+    else halfmoveClock++;
+
+    side = opposite(side);
+}
